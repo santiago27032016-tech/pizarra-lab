@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pizarra de Espera - Laboratorio</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        clinical: {
+                            50: '#f0f7ff',
+                            100: '#e0effe',
+                            200: '#bae0fd',
+                            500: '#0284c7',
+                            600: '#0369a1',
+                            700: '#075985',
+                            800: '#0c4a6e',
+                            900: '#082f49',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans antialiased min-h-screen flex flex-col selection:bg-clinical-200 selection:text-clinical-900">
+
+    <!-- BARRA SUPERIOR -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+            <!-- Identidad -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-clinical-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path>
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2.5 flex-wrap">
+                        <h1 class="font-bold text-slate-900 text-base sm:text-lg leading-tight">Pizarra de Espera</h1>
+                        <!-- Indicador de estado de conexión con Firebase -->
+                        <span id="connectionStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                            <span id="connectionDot" class="w-2 h-2 rounded-full bg-sky-500 animate-ping"></span>
+                            <span id="connectionLabel">Conectando...</span>
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-500 hidden sm:block">Sincronización cada 2s • Sin almacenamiento de historial</p>
+                </div>
+            </div>
+
+            <!-- Controles de Sesión -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <span id="activeRolePill" class="hidden px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-wider bg-slate-100 text-slate-700 border border-slate-200"></span>
+
+                <button id="logoutBtn" onclick="logout()" class="hidden px-3 py-2 text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-xl border border-slate-200 transition-colors text-xs font-semibold flex items-center gap-1.5 cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
+                    </svg>
+                    <span>Cambiar Perfil</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- BANNER AMIGABLE DE ALERTA DE RED O PERMISOS -->
+    <div id="networkAlertBanner" class="hidden bg-rose-50 border-b border-rose-200 px-4 py-3 text-rose-900">
+        <div class="max-w-7xl mx-auto flex items-center justify-between gap-3 text-xs sm:text-sm">
+            <div class="flex items-center gap-2.5">
+                <span class="text-base shrink-0">⚠️</span>
+                <p id="networkAlertText" class="font-medium"></p>
+            </div>
+            <button onclick="syncQueue()" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shrink-0 cursor-pointer transition-colors">
+                Reintentar ahora
+            </button>
+        </div>
+    </div>
+
+    <!-- CONTENEDOR PRINCIPAL -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- ========================================================= -->
+        <!-- PANTALLA 1: ACCESO CON PIN Y SELECCIÓN DE PERFIL          -->
+        <!-- ========================================================= -->
+        <section id="loginView" class="max-w-lg mx-auto py-4 sm:py-10">
+            <div class="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm">
+                <div class="text-center mb-6">
+                    <span class="inline-block px-3 py-1 rounded-full bg-clinical-50 text-clinical-700 border border-clinical-200 text-xs font-bold uppercase tracking-wider mb-3">
+                        Laboratorio • Control de Flujo
+                    </span>
+                    <h2 class="text-2xl font-extrabold text-slate-900">Ingreso a la Pizarra</h2>
+                    <p class="text-slate-500 text-sm mt-1.5">
+                        Ingresa el PIN del laboratorio y elige tu puesto de trabajo.
+                    </p>
+                </div>
+
+                <form onsubmit="handleAccessSubmit(event)" class="space-y-6">
+                    <!-- Campo PIN -->
+                    <div>
+                        <label for="pinInput" class="block text-sm font-bold text-slate-700 mb-2">PIN de Acceso</label>
+                        <input type="password" id="pinInput" inputmode="numeric" maxlength="10" required autocomplete="off"
+                            placeholder="••••"
+                            class="w-full px-4 py-3.5 text-center text-2xl font-extrabold tracking-[0.35em] rounded-2xl border-2 border-slate-300 focus:outline-none focus:ring-2 focus:ring-clinical-500 focus:border-clinical-500 transition-all placeholder:tracking-normal placeholder:font-normal placeholder:text-slate-300">
+                        <p id="pinError" class="hidden mt-2 text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl text-center">
+                            PIN incorrecto. Verifica el código con el personal del laboratorio.
+                        </p>
+                    </div>
+
+                    <!-- Selección de Perfil -->
+                    <div>
+                        <label class="block text-sm font-bold text-slate-700 mb-2.5">Selecciona tu Perfil</label>
+                        <div class="space-y-2.5">
+                            <!-- Analista 1 -->
+                            <label class="flex items-center gap-3.5 p-3.5 rounded-2xl border-2 border-slate-200 hover:border-clinical-400 cursor-pointer transition-all has-[:checked]:border-clinical-600 has-[:checked]:bg-clinical-50/60">
+                                <input type="radio" name="roleOption" value="analista1" checked class="w-4 h-4 text-clinical-600 focus:ring-clinical-500">
+                                <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center font-bold shrink-0">A1</div>
+                                <div class="min-w-0">
+                                    <span class="block font-bold text-slate-900 text-sm">Analista 1 (Afuera)</span>
+                                    <span class="block text-xs text-slate-500">Recepción • Cargar pacientes en espera</span>
+                                </div>
+                            </label>
+
+                            <!-- Analista 2 -->
+                            <label class="flex items-center gap-3.5 p-3.5 rounded-2xl border-2 border-slate-200 hover:border-clinical-400 cursor-pointer transition-all has-[:checked]:border-clinical-600 has-[:checked]:bg-clinical-50/60">
+                                <input type="radio" name="roleOption" value="analista2" class="w-4 h-4 text-clinical-600 focus:ring-clinical-500">
+                                <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold shrink-0">A2</div>
+                                <div class="min-w-0">
+                                    <span class="block font-bold text-slate-900 text-sm">Analista 2 (Afuera)</span>
+                                    <span class="block text-xs text-slate-500">Recepción • Segundo puesto de carga</span>
+                                </div>
+                            </label>
+
+                            <!-- Receptor Adentro -->
+                            <label class="flex items-center gap-3.5 p-3.5 rounded-2xl border-2 border-slate-200 hover:border-emerald-400 cursor-pointer transition-all has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50/60">
+                                <input type="radio" name="roleOption" value="receptor" class="w-4 h-4 text-emerald-600 focus:ring-emerald-500">
+                                <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold shrink-0">IN</div>
+                                <div class="min-w-0">
+                                    <span class="block font-bold text-slate-900 text-sm">Receptor (Adentro)</span>
+                                    <span class="block text-xs text-slate-500">Pantalla interna • Llamar y marcar atendidos</span>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="w-full py-4 px-5 bg-clinical-600 hover:bg-clinical-700 active:scale-[0.99] text-white font-bold rounded-2xl text-base shadow-sm transition-all cursor-pointer">
+                        Entrar a la Pizarra →
+                    </button>
+                </form>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- PANTALLA 2: VISTA DE ANALISTA (AFUERA / RECEPCIÓN)        -->
+        <!-- ========================================================= -->
+        <section id="analystView" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                
+                <!-- Formulario de Registro (5 columnas) -->
+                <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+                    <div class="flex items-center justify-between mb-1">
+                        <h2 class="text-lg font-extrabold text-slate-900">Agregar Paciente a Pizarra</h2>
+                    </div>
+                    <p class="text-xs text-slate-500 mb-5">Escribe solo <strong>Nombre y Apellido</strong> para proteger la privacidad.</p>
+
+                    <form id="addPatientForm" onsubmit="handleAddPatient(event)" class="space-y-5">
+                        <!-- Nombre y Apellido -->
+                        <div>
+                            <label for="patientName" class="block text-sm font-bold text-slate-700 mb-1.5">Nombre y Apellido</label>
+                            <input type="text" id="patientName" required autocomplete="off" placeholder="Ej: María Pérez"
+                                class="w-full px-4 py-3.5 text-base rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-clinical-500 focus:border-clinical-500 transition-shadow placeholder:text-slate-400">
+                            <p id="duplicateWarning" class="hidden mt-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl flex items-center gap-1.5">
+                                <span>⚠️</span>
+                                <span>Ya existe un paciente con un nombre similar en la lista.</span>
+                            </p>
+                        </div>
+
+                        <!-- Selector de Origen -->
+                        <div>
+                            <label class="block text-sm font-bold text-slate-700 mb-2">Origen del Paciente</label>
+                            <div class="grid grid-cols-3 gap-2.5">
+                                <button type="button" onclick="selectOrigin('Particular')" id="origin-Particular"
+                                    class="py-3 px-2 rounded-xl border-2 font-bold text-sm flex flex-col items-center justify-center gap-1 transition-all border-sky-600 bg-sky-50 text-sky-800 shadow-xs cursor-pointer">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-sky-500"></span>
+                                    <span>Particular</span>
+                                </button>
+                                <button type="button" onclick="selectOrigin('Seguro')" id="origin-Seguro"
+                                    class="py-3 px-2 rounded-xl border-2 font-bold text-sm flex flex-col items-center justify-center gap-1 transition-all border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-violet-500"></span>
+                                    <span>Seguro</span>
+                                </button>
+                                <button type="button" onclick="selectOrigin('Clínica')" id="origin-Clínica"
+                                    class="py-3 px-2 rounded-xl border-2 font-bold text-sm flex flex-col items-center justify-center gap-1 transition-all border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer">
+                                    <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+                                    <span>Clínica</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Toggle Prioridad / Urgente -->
+                        <div>
+                            <label class="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100/80 cursor-pointer transition-colors">
+                                <div class="flex items-center gap-3">
+                                    <span class="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center font-extrabold text-sm">!</span>
+                                    <div>
+                                        <span class="block text-sm font-bold text-slate-800">Prioridad / Urgente</span>
+                                        <span class="block text-xs text-slate-500">Aparece primero en la pantalla de adentro</span>
+                                    </div>
+                                </div>
+                                <input type="checkbox" id="patientPriority" class="w-5 h-5 rounded text-rose-600 focus:ring-rose-500 border-slate-300 cursor-pointer">
+                            </label>
+                        </div>
+
+                        <!-- Botón Agregar -->
+                        <button type="submit" id="submitPatientBtn" class="w-full py-4 px-5 bg-clinical-600 hover:bg-clinical-700 active:scale-[0.99] text-white font-bold rounded-xl text-base shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path>
+                            </svg>
+                            <span>Agregar a pizarra</span>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Lista de Solo Lectura en Tiempo Real (7 columnas) -->
+                <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+                    <div class="flex items-center justify-between gap-2 mb-4">
+                        <div>
+                            <h3 class="text-lg font-extrabold text-slate-900">Pacientes en Espera (Solo Lectura)</h3>
+                            <p class="text-xs text-slate-500">Lista sincronizada en vivo para evitar cargar pacientes repetidos.</p>
+                        </div>
+                        <span id="analystQueueCount" class="px-3 py-1 rounded-full bg-clinical-50 text-clinical-700 font-bold text-sm border border-clinical-200 shrink-0">
+                            0 esperando
+                        </span>
+                    </div>
+
+                    <div id="analystReadonlyList" class="space-y-2.5 max-h-[540px] overflow-y-auto pr-1">
+                        <!-- Renderizado dinámico -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- PANTALLA 3: VISTA DE RECEPTOR (ADENTRO / PC INTERNA)      -->
+        <!-- ========================================================= -->
+        <section id="receptorView" class="hidden space-y-6">
+            <!-- Barra de Resumen y Controles -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div class="flex items-center gap-4">
+                    <div class="w-16 h-16 rounded-2xl bg-clinical-600 text-white flex flex-col items-center justify-center shadow-sm shrink-0">
+                        <span id="receptorTotalCount" class="text-3xl font-extrabold leading-none">0</span>
+                        <span class="text-[10px] uppercase tracking-wider font-bold opacity-90 mt-1">En cola</span>
+                    </div>
+                    <div>
+                        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900">Pacientes Esperando Afuera</h2>
+                        <p class="text-sm text-slate-500">Al presionar <strong>"Atendido"</strong> el paciente se borra definitivamente.</p>
+                    </div>
+                </div>
+
+                <!-- Filtros rápidos y Alerta Sonora -->
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs sm:text-sm font-bold">
+                        <button onclick="setFilter('Todos')" id="filter-Todos" class="px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-xs transition-all cursor-pointer">Todos</button>
+                        <button onclick="setFilter('Clínica')" id="filter-Clínica" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all cursor-pointer">Clínica</button>
+                        <button onclick="setFilter('Seguro')" id="filter-Seguro" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all cursor-pointer">Seguro</button>
+                        <button onclick="setFilter('Particular')" id="filter-Particular" class="px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all cursor-pointer">Particular</button>
+                    </div>
+
+                    <button onclick="toggleSound()" id="soundBtn" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors shadow-xs cursor-pointer">
+                        <span id="soundIcon">🔔</span>
+                        <span id="soundText">Sonido Activo</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tarjetas Grandes de Pacientes en Espera -->
+            <div id="receptorQueueGrid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Renderizado dinámico -->
+            </div>
+        </section>
+
+    </main>
+
+    <!-- CONTENEDOR DE NOTIFICACIONES FLOTANTES (TOASTS) -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- ===================================================================== -->
+    <!-- LÓGICA JAVASCRIPT (FIREBASE REALTIME DATABASE REST API + SONDEO 2s)    -->
+    <!-- ===================================================================== -->
+    <script>
+        /**
+         * CONFIGURACIÓN DE FIREBASE REALTIME DATABASE Y ACCESO
+         */
+        const FIREBASE_DB_URL = "https://pizarra-lab-91fe8-default-rtdb.firebaseio.com";
+        const ACCESS_PIN = "2026";
+        const POLL_INTERVAL_MS = 2000;
+
+        // Estado de la aplicación
+        let currentRole = null; // 'analista1' | 'analista2' | 'receptor'
+        let selectedOrigin = "Particular";
+        let activeFilter = "Todos";
+        let soundEnabled = true;
+        let patientsList = [];
+        let knownPatientIds = new Set();
+        let isFirstSync = true;
+        let pollTimer = null;
+
+        // Verificación inicial de conexión al abrir la página
+        window.addEventListener("DOMContentLoaded", () => {
+            checkInitialConnection();
+            const pinField = document.getElementById("pinInput");
+            if (pinField) pinField.focus();
+        });
+
+        async function checkInitialConnection() {
+            updateConnectionBadge("connecting");
+            try {
+                const response = await fetch(`${FIREBASE_DB_URL}/cola.json?shallow=true`, {
+                    method: "GET",
+                    cache: "no-store"
+                });
+                if (!response.ok) {
+                    handleFirebaseHttpError(response.status);
+                    return;
+                }
+                clearNetworkAlert();
+                updateConnectionBadge("online");
+            } catch (error) {
+                handleNetworkFailure();
+            }
+        }
+
+        /**
+         * GESTIÓN DE ACCESO CON PIN Y PERFIL
+         */
+        function handleAccessSubmit(event) {
+            event.preventDefault();
+            const enteredPin = document.getElementById("pinInput").value.trim();
+            const pinError = document.getElementById("pinError");
+
+            if (enteredPin !== ACCESS_PIN) {
+                pinError.classList.remove("hidden");
+                document.getElementById("pinInput").value = "";
+                document.getElementById("pinInput").focus();
+                return;
+            }
+
+            pinError.classList.add("hidden");
+            const selectedRadio = document.querySelector('input[name="roleOption"]:checked');
+            currentRole = selectedRadio ? selectedRadio.value : "analista1";
+
+            // Inicializar contexto de audio tras interacción del usuario
+            unlockAudioContext();
+
+            // Cambiar de vista
+            document.getElementById("loginView").classList.add("hidden");
+            document.getElementById("logoutBtn").classList.remove("hidden");
+
+            const rolePill = document.getElementById("activeRolePill");
+            rolePill.classList.remove("hidden");
+
+            if (currentRole === "analista1" || currentRole === "analista2") {
+                document.getElementById("analystView").classList.remove("hidden");
+                document.getElementById("receptorView").classList.add("hidden");
+                rolePill.textContent = currentRole === "analista1" ? "Analista 1 • Afuera" : "Analista 2 • Afuera";
+                setTimeout(() => document.getElementById("patientName").focus(), 100);
+            } else {
+                document.getElementById("analystView").classList.add("hidden");
+                document.getElementById("receptorView").classList.remove("hidden");
+                rolePill.textContent = "Receptor • Adentro";
+            }
+
+            // Arrancar sincronización inmediata y sondeo cada 2 segundos
+            isFirstSync = true;
+            knownPatientIds.clear();
+            syncQueue();
+            startPolling();
+        }
+
+        function logout() {
+            stopPolling();
+            currentRole = null;
+            document.getElementById("pinInput").value = "";
+            document.getElementById("loginView").classList.remove("hidden");
+            document.getElementById("analystView").classList.add("hidden");
+            document.getElementById("receptorView").classList.add("hidden");
+            document.getElementById("logoutBtn").classList.add("hidden");
+            document.getElementById("activeRolePill").classList.add("hidden");
+        }
+
+        /**
+         * SONDEO AUTOMÁTICO (POLLING CADA 2000ms) Y OPERACIONES CRUD REST
+         */
+        function startPolling() {
+            stopPolling();
+            pollTimer = setInterval(syncQueue, POLL_INTERVAL_MS);
+        }
+
+        function stopPolling() {
+            if (pollTimer) {
+                clearInterval(pollTimer);
+                pollTimer = null;
+            }
+        }
+
+        async function syncQueue() {
+            try {
+                const response = await fetch(`${FIREBASE_DB_URL}/cola.json`, {
+                    method: "GET",
+                    cache: "no-store"
+                });
+
+                if (!response.ok) {
+                    handleFirebaseHttpError(response.status);
+                    return;
+                }
+
+                const data = await response.json();
+                clearNetworkAlert();
+                updateConnectionBadge("online");
+
+                // Firebase devuelve un objeto { "-Nxyz123": { name, origin, ... }, ... } o null si está vacío
+                const normalized = [];
+                if (data && typeof data === "object") {
+                    for (const [firebaseId, item] of Object.entries(data)) {
+                        if (item && item.name) {
+                            normalized.push({
+                                id: firebaseId,
+                                name: item.name,
+                                origin: item.origin || "Particular",
+                                priority: Boolean(item.priority),
+                                addedBy: item.addedBy || "Analista",
+                                timestamp: item.timestamp || Date.now()
+                            });
+                        }
+                    }
+                }
+
+                if (currentRole) {
+                    processIncomingPatients(normalized);
+                }
+            } catch (error) {
+                console.error("Error sincronizando con Firebase:", error);
+                handleNetworkFailure();
+            }
+        }
+
+        function processIncomingPatients(incomingList) {
+            // Detectar si llegó un paciente nuevo (solo después de la primera carga)
+            let hasNewArrival = false;
+            if (!isFirstSync) {
+                for (const p of incomingList) {
+                    if (!knownPatientIds.has(p.id)) {
+                        hasNewArrival = true;
+                        break;
+                    }
+                }
+            }
+
+            knownPatientIds = new Set(incomingList.map(p => p.id));
+            patientsList = incomingList;
+
+            if (hasNewArrival && currentRole === "receptor") {
+                playSoftChime();
+                showToast("Nuevo paciente agregado a la pizarra");
+            }
+
+            isFirstSync = false;
+            renderCurrentView();
+        }
+
+        async function createPatientRecord(patientPayload) {
+            const response = await fetch(`${FIREBASE_DB_URL}/cola.json`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(patientPayload)
+            });
+
+            if (!response.ok) {
+                handleFirebaseHttpError(response.status);
+                throw new Error(`Error HTTP ${response.status}`);
+            }
+
+            clearNetworkAlert();
+            updateConnectionBadge("online");
+            await syncQueue();
+        }
+
+        async function markAsAttended(patientId, patientName) {
+            // Actualización optimista en pantalla para respuesta instantánea al clic
+            const backupList = [...patientsList];
+            patientsList = patientsList.filter(p => p.id !== patientId);
+            knownPatientIds.delete(patientId);
+            renderCurrentView();
+
+            try {
+                // Ejecuta DELETE inmediato en Firebase para borrar el registro sin historial
+                const response = await fetch(`${FIREBASE_DB_URL}/cola/${encodeURIComponent(patientId)}.json`, {
+                    method: "DELETE"
+                });
+
+                if (!response.ok) {
+                    handleFirebaseHttpError(response.status);
+                    throw new Error(`Error HTTP ${response.status}`);
+                }
+
+                clearNetworkAlert();
+                updateConnectionBadge("online");
+                showToast(`${patientName} marcado como atendido`);
+            } catch (error) {
+                console.error("Error eliminando registro en Firebase:", error);
+                patientsList = backupList;
+                renderCurrentView();
+                showToast("No se pudo eliminar el registro. Revisa la conexión.");
+            }
+        }
+
+        /**
+         * MANEJO DE ERRORES DE RED Y PERMISOS DE FIREBASE
+         */
+        function handleFirebaseHttpError(status) {
+            if (status === 401 || status === 403) {
+                updateConnectionBadge("permission");
+                showNetworkAlert(
+                    "Permisos de Firebase expirados o denegados (Error " + status + "). Revisa la pestaña 'Reglas' en tu Realtime Database."
+                );
+            } else {
+                updateConnectionBadge("error");
+                showNetworkAlert(
+                    "No se pudo comunicar con la base de datos (Error HTTP " + status + "). Reintentando automáticamente..."
+                );
+            }
+        }
+
+        function handleNetworkFailure() {
+            updateConnectionBadge("error");
+            showNetworkAlert(
+                "Sin conexión con Firebase. Verifica el acceso a internet de esta computadora o el firewall de la red."
+            );
+        }
+
+        function showNetworkAlert(message) {
+            const banner = document.getElementById("networkAlertBanner");
+            const textEl = document.getElementById("networkAlertText");
+            if (banner && textEl) {
+                textEl.textContent = message;
+                banner.classList.remove("hidden");
+            }
+        }
+
+        function clearNetworkAlert() {
+            const banner = document.getElementById("networkAlertBanner");
+            if (banner && !banner.classList.contains("hidden")) {
+                banner.classList.add("hidden");
+            }
+        }
+
+        /**
+         * LÓGICA DEL FORMULARIO DE ANALISTA (AFUERA)
+         */
+        function selectOrigin(origin) {
+            selectedOrigin = origin;
+            const activeStyles = {
+                "Particular": "border-sky-600 bg-sky-50 text-sky-800 shadow-xs",
+                "Seguro": "border-violet-600 bg-violet-50 text-violet-800 shadow-xs",
+                "Clínica": "border-amber-600 bg-amber-50 text-amber-800 shadow-xs"
+            };
+
+            ["Particular", "Seguro", "Clínica"].forEach(item => {
+                const btn = document.getElementById(`origin-${item}`);
+                if (item === origin) {
+                    btn.className = `py-3 px-2 rounded-xl border-2 font-bold text-sm flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${activeStyles[item]}`;
+                } else {
+                    btn.className = "py-3 px-2 rounded-xl border-2 font-bold text-sm flex flex-col items-center justify-center gap-1 transition-all border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer";
+                }
+            });
+        }
+
+        // Aviso preventivo si se escribe un nombre parecido al de alguien que ya está en cola
+        document.getElementById("patientName").addEventListener("input", (e) => {
+            const query = e.target.value.trim().toLowerCase();
+            const warningEl = document.getElementById("duplicateWarning");
+            if (query.length >= 3) {
+                const duplicate = patientsList.some(p => p.name.toLowerCase().includes(query));
+                warningEl.classList.toggle("hidden", !duplicate);
+            } else {
+                warningEl.classList.add("hidden");
+            }
+        });
+
+        async function handleAddPatient(event) {
+            event.preventDefault();
+            const nameInput = document.getElementById("patientName");
+            const priorityInput = document.getElementById("patientPriority");
+            const submitBtn = document.getElementById("submitPatientBtn");
+
+            const rawName = nameInput.value.trim();
+            if (!rawName) return;
+
+            // Formatear nombre con mayúscula inicial en cada palabra
+            const cleanName = rawName
+                .split(/\s+/)
+                .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+                .join(" ");
+
+            const payload = {
+                name: cleanName,
+                origin: selectedOrigin,
+                priority: priorityInput.checked,
+                addedBy: currentRole === "analista2" ? "Analista 2" : "Analista 1",
+                timestamp: Date.now()
+            };
+
+            submitBtn.disabled = true;
+            submitBtn.classList.add("opacity-70");
+
+            try {
+                await createPatientRecord(payload);
+                nameInput.value = "";
+                priorityInput.checked = false;
+                document.getElementById("duplicateWarning").classList.add("hidden");
+                nameInput.focus();
+                showToast(`${cleanName} agregado a la pizarra`);
+            } catch (err) {
+                console.error(err);
+                showToast("Error al guardar. Verifica la conexión o permisos de Firebase.");
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.classList.remove("opacity-70");
+            }
+        }
+
+        /**
+         * CONTROLES DE RECEPTOR (ADENTRO)
+         */
+        function setFilter(filterName) {
+            activeFilter = filterName;
+            ["Todos", "Clínica", "Seguro", "Particular"].forEach(f => {
+                const btn = document.getElementById(`filter-${f}`);
+                if (f === filterName) {
+                    btn.className = "px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-xs transition-all cursor-pointer";
+                } else {
+                    btn.className = "px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition-all cursor-pointer";
+                }
+            });
+            renderReceptorView();
+        }
+
+        /**
+         * ALERTA SONORA SUAVE (WEB AUDIO API NATIVA - CERO LIBRERÍAS EXTERNAS)
+         */
+        let audioCtx = null;
+
+        function unlockAudioContext() {
+            try {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                if (!audioCtx && AudioContextClass) {
+                    audioCtx = new AudioContextClass();
+                }
+                if (audioCtx && audioCtx.state === "suspended") {
+                    audioCtx.resume();
+                }
+            } catch (e) {
+                // Ignorar si el navegador restringe audio
+            }
+        }
+
+        function playSoftChime() {
+            if (!soundEnabled) return;
+            try {
+                unlockAudioContext();
+                if (!audioCtx) return;
+
+                const now = audioCtx.currentTime;
+
+                // Dos notas suaves tipo timbre clínico (Mi5 -> La5)
+                const notes = [
+                    { freq: 659.25, start: now, duration: 0.28 },
+                    { freq: 880.00, start: now + 0.16, duration: 0.45 }
+                ];
+
+                notes.forEach(note => {
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+
+                    osc.type = "sine";
+                    osc.frequency.setValueAtTime(note.freq, note.start);
+
+                    gain.gain.setValueAtTime(0.001, note.start);
+                    gain.gain.exponentialRampToValueAtTime(0.14, note.start + 0.03);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, note.start + note.duration);
+
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+
+                    osc.start(note.start);
+                    osc.stop(note.start + note.duration);
+                });
+            } catch (e) {
+                // Silenciar errores de autoplay
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            const icon = document.getElementById("soundIcon");
+            const text = document.getElementById("soundText");
+            const btn = document.getElementById("soundBtn");
+
+            if (soundEnabled) {
+                icon.textContent = "🔔";
+                text.textContent = "Sonido Activo";
+                btn.className = "px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors shadow-xs cursor-pointer";
+                playSoftChime();
+            } else {
+                icon.textContent = "🔕";
+                text.textContent = "Silenciado";
+                btn.className = "px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-400 text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors cursor-pointer";
+            }
+        }
+
+        /**
+         * RENDERIZADO DE VISTAS Y FORMATO DE TIEMPO
+         */
+        function getSortedPatients() {
+            // Prioridad / Urgente primero, luego orden de llegada (más antiguo primero)
+            return [...patientsList].sort((a, b) => {
+                if (a.priority !== b.priority) return a.priority ? -1 : 1;
+                return (a.timestamp || 0) - (b.timestamp || 0);
+            });
+        }
+
+        function formatArrivalHour(timestamp) {
+            if (!timestamp) return "--:--";
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString("es-VE", {
+                hour: "2-digit",
+                minute: "2-digit",
+                hour12: true
+            });
+        }
+
+        function formatWaitingTime(timestamp) {
+            if (!timestamp) return "Recién llegado";
+            const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+            if (diffSec < 60) return "Hace menos de 1 min";
+            const mins = Math.floor(diffSec / 60);
+            if (mins < 60) return `${mins} min en espera`;
+            const hrs = Math.floor(mins / 60);
+            const rem = mins % 60;
+            return `${hrs}h ${rem}m en espera`;
+        }
+
+        function getOriginBadgeStyle(origin) {
+            switch (origin) {
+                case "Clínica":
+                    return "bg-amber-100 text-amber-800 border-amber-300";
+                case "Seguro":
+                    return "bg-violet-100 text-violet-800 border-violet-300";
+                default:
+                    return "bg-sky-100 text-sky-800 border-sky-300";
+            }
+        }
+
+        function renderCurrentView() {
+            if (currentRole === "analista1" || currentRole === "analista2") {
+                renderAnalystView();
+            } else if (currentRole === "receptor") {
+                renderReceptorView();
+            }
+        }
+
+        function renderAnalystView() {
+            const container = document.getElementById("analystReadonlyList");
+            const countBadge = document.getElementById("analystQueueCount");
+            const sorted = getSortedPatients();
+
+            countBadge.textContent = `${sorted.length} esperando`;
+
+            if (sorted.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-12 px-4 border-2 border-dashed border-slate-200 rounded-2xl bg-slate-50/60">
+                        <p class="text-slate-600 font-semibold text-sm">No hay pacientes en espera</p>
+                        <p class="text-slate-400 text-xs mt-1">Los pacientes que agregues aparecerán aquí y adentro automáticamente.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = sorted.map((p, idx) => `
+                <div class="flex items-center justify-between gap-3 p-3.5 rounded-xl border ${p.priority ? "border-rose-300 bg-rose-50/40" : "border-slate-200 bg-slate-50/40"}">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="w-7 h-7 rounded-lg bg-slate-200/80 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0">
+                            ${idx + 1}
+                        </span>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-bold text-slate-900 text-sm sm:text-base truncate">${escapeHTML(p.name)}</span>
+                                ${p.priority ? '<span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-rose-600 text-white">Urgente</span>' : ""}
+                            </div>
+                            <div class="flex items-center gap-2 mt-1 text-xs text-slate-500 flex-wrap">
+                                <span class="px-2 py-0.5 rounded-md border font-bold text-[11px] ${getOriginBadgeStyle(p.origin)}">${escapeHTML(p.origin)}</span>
+                                <span>• Llegó ${formatArrivalHour(p.timestamp)}</span>
+                                <span>• ${formatWaitingTime(p.timestamp)}</span>
+                            </div>
+                        </div>
+                    </div>
+                    <span class="text-[11px] font-medium text-slate-400 shrink-0 hidden sm:inline">
+                        ${escapeHTML(p.addedBy)}
+                    </span>
+                </div>
+            `).join("");
+        }
+
+        function renderReceptorView() {
+            const grid = document.getElementById("receptorQueueGrid");
+            const totalEl = document.getElementById("receptorTotalCount");
+            const sorted = getSortedPatients();
+
+            totalEl.textContent = sorted.length;
+
+            const filtered = activeFilter === "Todos"
+                ? sorted
+                : sorted.filter(p => p.origin === activeFilter);
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full bg-white border-2 border-dashed border-slate-200 rounded-3xl p-12 text-center">
+                        <div class="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4">
+                            <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+                            </svg>
+                        </div>
+                        <h3 class="text-xl font-extrabold text-slate-800">Sin pacientes pendientes</h3>
+                        <p class="text-slate-500 text-sm mt-1 max-w-md mx-auto">
+                            ${activeFilter === "Todos"
+                                ? "La sala de espera está despejada. Cuando agreguen un paciente afuera aparecerá aquí en segundos."
+                                : `No hay pacientes en espera de tipo "${activeFilter}".`}
+                        </p>
+                    </div>
+                `;
+                return;
+            }
+
+            grid.innerHTML = filtered.map((p, idx) => `
+                <div class="bg-white rounded-2xl border-2 ${p.priority ? "border-rose-400 shadow-md shadow-rose-100/60" : "border-slate-200 shadow-sm"} p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all">
+                    <div class="space-y-2 min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="px-2.5 py-0.5 rounded-lg bg-slate-800 text-white text-xs font-extrabold">
+                                #${idx + 1}
+                            </span>
+                            <span class="px-3 py-0.5 rounded-lg border text-xs font-extrabold uppercase tracking-wide ${getOriginBadgeStyle(p.origin)}">
+                                ${escapeHTML(p.origin)}
+                            </span>
+                            ${p.priority ? `
+                                <span class="px-2.5 py-0.5 rounded-lg bg-rose-600 text-white text-xs font-extrabold uppercase tracking-wide flex items-center gap-1.5 animate-pulse">
+                                    <span>●</span> Prioridad
+                                </span>
+                            ` : ""}
+                        </div>
+
+                        <h3 class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight break-words">
+                            ${escapeHTML(p.name)}
+                        </h3>
+
+                        <div class="flex items-center gap-2.5 text-xs sm:text-sm text-slate-500 font-medium flex-wrap">
+                            <span class="text-slate-700 font-semibold">Llegó: ${formatArrivalHour(p.timestamp)}</span>
+                            <span>•</span>
+                            <span class="text-clinical-700 font-semibold">${formatWaitingTime(p.timestamp)}</span>
+                            <span class="hidden sm:inline">•</span>
+                            <span class="hidden sm:inline text-slate-400">Por ${escapeHTML(p.addedBy)}</span>
+                        </div>
+                    </div>
+
+                    <button onclick="markAsAttended('${escapeAttr(p.id)}', '${escapeAttr(p.name)}')"
+                        class="w-full sm:w-auto shrink-0 px-6 py-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white font-extrabold text-base shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+                        </svg>
+                        <span>Atendido</span>
+                    </button>
+                </div>
+            `).join("");
+        }
+
+        /**
+         * INDICADORES DE CONEXIÓN, TOASTS Y SEGURIDAD HTML
+         */
+        function updateConnectionBadge(state) {
+            const badge = document.getElementById("connectionStatusBadge");
+            const dot = document.getElementById("connectionDot");
+            const label = document.getElementById("connectionLabel");
+
+            if (state === "online") {
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200";
+                dot.className = "w-2 h-2 rounded-full bg-emerald-500 animate-pulse";
+                label.textContent = "En vivo • Firebase";
+            } else if (state === "connecting") {
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-sky-700 border border-sky-200";
+                dot.className = "w-2 h-2 rounded-full bg-sky-500 animate-ping";
+                label.textContent = "Conectando...";
+            } else if (state === "permission") {
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200";
+                dot.className = "w-2 h-2 rounded-full bg-amber-500";
+                label.textContent = "Permisos de Firebase requeridos";
+            } else {
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200";
+                dot.className = "w-2 h-2 rounded-full bg-rose-500";
+                label.textContent = "Sin conexión (Reintentando)";
+            }
+        }
+
+        function showToast(message) {
+            const container = document.getElementById("toastContainer");
+            const toast = document.createElement("div");
+            toast.className = "pointer-events-auto bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-semibold border border-slate-700 transition-all";
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add("opacity-0", "translate-y-2");
+                setTimeout(() => toast.remove(), 250);
+            }, 3000);
+        }
+
+        function escapeHTML(str) {
+            return String(str).replace(/[&<>'"]/g, tag => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                "'": "&#39;",
+                '"': "&quot;"
+            }[tag]));
+        }
+
+        function escapeAttr(str) {
+            return String(str).replace(/['"\\]/g, "\\$&");
+        }
+    </script>
+</body>
+</html>
