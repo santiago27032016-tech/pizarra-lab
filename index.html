@@ -83,10 +83,14 @@
 
     .btn:active { transform: scale(0.98); }
     .btn:hover { opacity: 0.92; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
     .btn-primary { background: var(--accent); color: #06202e; width: 100%; }
     .btn-secondary { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); }
-    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-danger { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); }
+    .btn-danger-solid { background: var(--danger); color: #fff; }
+    .btn-edit { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.4); }
     .btn-done { background: var(--ok); color: #052e16; font-weight: 700; padding: 10px 18px; }
+    .btn-sm { padding: 6px 11px; font-size: 0.82rem; border-radius: 7px; }
 
     .pin-error {
       color: #fca5a5;
@@ -156,7 +160,7 @@
     main {
       flex: 1;
       width: 100%;
-      max-width: 1100px;
+      max-width: 1120px;
       margin: 0 auto;
       padding: 22px 18px 40px;
     }
@@ -164,12 +168,12 @@
     /* Vista Analista (Afuera) */
     .analyst-grid {
       display: grid;
-      grid-template-columns: 1fr 1.2fr;
+      grid-template-columns: 1fr 1.25fr;
       gap: 20px;
       align-items: start;
     }
 
-    @media (max-width: 820px) {
+    @media (max-width: 840px) {
       .analyst-grid { grid-template-columns: 1fr; }
     }
 
@@ -203,6 +207,7 @@
       margin-bottom: 16px;
       font-size: 0.92rem;
       color: #fde047;
+      cursor: pointer;
     }
 
     /* Lista de espera */
@@ -236,6 +241,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 14px;
+      flex-wrap: wrap;
     }
 
     .patient-item.urgent {
@@ -243,8 +249,16 @@
       background: rgba(239, 68, 68, 0.08);
     }
 
+    .patient-info { flex: 1; min-width: 200px; }
     .patient-name { font-size: 1.15rem; font-weight: 700; }
     .receptor-view .patient-name { font-size: 1.4rem; }
+
+    .item-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
 
     .meta {
       display: flex;
@@ -275,6 +289,37 @@
       color: var(--muted);
       border: 1px dashed var(--border);
       border-radius: 10px;
+    }
+
+    /* Modales (Edición y Confirmación) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 40;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 16px;
     }
 
     .toast {
@@ -312,7 +357,7 @@
         class="pin-input"
         inputmode="numeric"
         maxlength="12"
-        placeholder="••••"
+        placeholder="••••••"
         autocomplete="off"
         required
       />
@@ -345,6 +390,46 @@
     <main id="main-container"></main>
   </div>
 
+  <!-- 3. MODAL PARA EDITAR PACIENTE (ANALISTAS) -->
+  <div class="modal-backdrop" id="edit-modal">
+    <form class="modal-card" id="edit-form">
+      <h2 style="margin-bottom: 14px;">Editar paciente</h2>
+      <input type="hidden" id="edit-id" />
+      <div class="field">
+        <label for="edit-name">Nombre y apellido</label>
+        <input type="text" id="edit-name" maxlength="80" autocomplete="off" required />
+      </div>
+      <div class="field">
+        <label for="edit-type">Procedencia / Tipo</label>
+        <select id="edit-type">
+          <option value="Particular">Particular</option>
+          <option value="Seguro">Seguro</option>
+          <option value="Clínica">Clínica</option>
+        </select>
+      </div>
+      <label class="check-row" style="margin-bottom: 8px;">
+        <input type="checkbox" id="edit-urgent" />
+        Marcar como prioridad / urgente
+      </label>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="cancel-edit-btn">Cancelar</button>
+        <button type="submit" class="btn btn-primary" style="width: auto;" id="save-edit-btn">Guardar cambios</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 4. MODAL DE CONFIRMACIÓN PARA BORRAR (ANALISTAS) -->
+  <div class="modal-backdrop" id="delete-modal">
+    <div class="modal-card">
+      <h2 style="margin-bottom: 8px;">Quitar de la lista</h2>
+      <p id="delete-modal-text" style="color: var(--muted); font-size: 0.94rem;"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="cancel-delete-btn">Cancelar</button>
+        <button type="button" class="btn btn-danger-solid" id="confirm-delete-btn">Sí, borrar</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast"></div>
 
   <script>
@@ -358,6 +443,7 @@
     let pacientes = [];
     let pollTimer = null;
     let isFetching = false;
+    let pendingDelete = null;
 
     const pinScreen = document.getElementById("pin-screen");
     const appScreen = document.getElementById("app-screen");
@@ -370,6 +456,22 @@
     const statusBadge = document.getElementById("status-badge");
     const statusText = document.getElementById("status-text");
     const toastEl = document.getElementById("toast");
+
+    // Elementos modal de edición
+    const editModal = document.getElementById("edit-modal");
+    const editForm = document.getElementById("edit-form");
+    const editIdInput = document.getElementById("edit-id");
+    const editNameInput = document.getElementById("edit-name");
+    const editTypeSelect = document.getElementById("edit-type");
+    const editUrgentCheckbox = document.getElementById("edit-urgent");
+    const cancelEditBtn = document.getElementById("cancel-edit-btn");
+    const saveEditBtn = document.getElementById("save-edit-btn");
+
+    // Elementos modal de borrado
+    const deleteModal = document.getElementById("delete-modal");
+    const deleteModalText = document.getElementById("delete-modal-text");
+    const cancelDeleteBtn = document.getElementById("cancel-delete-btn");
+    const confirmDeleteBtn = document.getElementById("confirm-delete-btn");
 
     function showToast(msg) {
       toastEl.textContent = msg;
@@ -397,6 +499,8 @@
     function lockApp() {
       sessionStorage.removeItem(SESSION_KEY);
       clearInterval(pollTimer);
+      closeEditModal();
+      closeDeleteModal();
       appScreen.style.display = "none";
       pinScreen.style.display = "flex";
       pinInput.value = "";
@@ -421,6 +525,8 @@
 
     roleSelect.addEventListener("change", () => {
       sessionStorage.setItem(ROLE_KEY, roleSelect.value);
+      closeEditModal();
+      closeDeleteModal();
       renderView();
       renderQueueList();
     });
@@ -499,14 +605,104 @@
       showToast(`Agregado: ${payload.nombre}`);
     }
 
-    async function marcarAtendido(id, nombre) {
+    async function editarPaciente(id, nombre, tipo, urgente) {
+      const patchUrl = `${DB_BASE}/cola/${encodeURIComponent(id)}.json`;
+      const payload = {
+        nombre: nombre.trim(),
+        tipo,
+        urgente: Boolean(urgente)
+      };
+
+      const res = await fetch(patchUrl, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) throw new Error("No se pudo actualizar");
+      await fetchCola();
+      showToast(`Actualizado: ${payload.nombre}`);
+    }
+
+    async function eliminarPaciente(id, nombre, mensajeToast) {
       const delUrl = `${DB_BASE}/cola/${encodeURIComponent(id)}.json`;
       const res = await fetch(delUrl, { method: "DELETE" });
       if (!res.ok) throw new Error("No se pudo eliminar");
       pacientes = pacientes.filter((p) => p.id !== id);
       renderQueueList();
-      showToast(`Atendido: ${nombre}`);
+      showToast(mensajeToast || `Eliminado: ${nombre}`);
     }
+
+    function openEditModal(id) {
+      const paciente = pacientes.find((p) => p.id === id);
+      if (!paciente) return;
+      editIdInput.value = paciente.id;
+      editNameInput.value = paciente.nombre || "";
+      editTypeSelect.value = paciente.tipo || "Particular";
+      editUrgentCheckbox.checked = Boolean(paciente.urgente);
+      editModal.classList.add("open");
+      editNameInput.focus();
+      editNameInput.select();
+    }
+
+    function closeEditModal() {
+      editModal.classList.remove("open");
+      editIdInput.value = "";
+    }
+
+    function openDeleteModal(id, nombre, triggerBtn) {
+      pendingDelete = { id, nombre, triggerBtn };
+      deleteModalText.textContent = `¿Quitar a "${nombre}" de la lista de espera?`;
+      deleteModal.classList.add("open");
+    }
+
+    function closeDeleteModal() {
+      deleteModal.classList.remove("open");
+      pendingDelete = null;
+      confirmDeleteBtn.disabled = false;
+    }
+
+    cancelEditBtn.addEventListener("click", closeEditModal);
+    cancelDeleteBtn.addEventListener("click", closeDeleteModal);
+
+    editModal.addEventListener("click", (e) => {
+      if (e.target === editModal) closeEditModal();
+    });
+
+    deleteModal.addEventListener("click", (e) => {
+      if (e.target === deleteModal) closeDeleteModal();
+    });
+
+    confirmDeleteBtn.addEventListener("click", async () => {
+      if (!pendingDelete) return;
+      const { id, nombre, triggerBtn } = pendingDelete;
+      confirmDeleteBtn.disabled = true;
+      if (triggerBtn) triggerBtn.disabled = true;
+      try {
+        await eliminarPaciente(id, nombre, `Borrado: ${nombre}`);
+        closeDeleteModal();
+      } catch (err) {
+        confirmDeleteBtn.disabled = false;
+        if (triggerBtn) triggerBtn.disabled = false;
+        showToast("No se pudo borrar el paciente.");
+      }
+    });
+
+    editForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = editIdInput.value;
+      const nombre = editNameInput.value.trim();
+      if (!id || !nombre) return;
+      saveEditBtn.disabled = true;
+      try {
+        await editarPaciente(id, nombre, editTypeSelect.value, editUrgentCheckbox.checked);
+        closeEditModal();
+      } catch (err) {
+        showToast("Error al guardar cambios.");
+      } finally {
+        saveEditBtn.disabled = false;
+      }
+    });
 
     function renderView() {
       const rol = roleSelect.value;
@@ -598,7 +794,7 @@
       const countEl = document.getElementById("queue-count");
       if (!listEl || !countEl) return;
 
-      countEl.textContent = `${pacientes.length} ${pacientes.length === 1 ? "en espera" : "en espera"}`;
+      countEl.textContent = `${pacientes.length} en espera`;
 
       if (pacientes.length === 0) {
         listEl.innerHTML = `<div class="empty">No hay pacientes en espera en este momento.</div>`;
@@ -611,13 +807,19 @@
         .map((p) => {
           const urgenteClass = p.urgente ? "urgent" : "";
           const urgenteBadge = p.urgente ? `<span class="tag tag-urgente">URGENTE</span>` : "";
-          const actionBtn = esReceptor
-            ? `<button type="button" class="btn btn-done" data-id="${escapeHtml(p.id)}" data-name="${escapeHtml(p.nombre)}">Atendido</button>`
-            : "";
+
+          const actionsHtml = esReceptor
+            ? `<div class="item-actions">
+                 <button type="button" class="btn btn-done" data-id="${escapeHtml(p.id)}" data-name="${escapeHtml(p.nombre)}">Atendido</button>
+               </div>`
+            : `<div class="item-actions">
+                 <button type="button" class="btn btn-edit btn-sm" data-id="${escapeHtml(p.id)}">Editar</button>
+                 <button type="button" class="btn btn-danger btn-sm" data-id="${escapeHtml(p.id)}" data-name="${escapeHtml(p.nombre)}">Borrar</button>
+               </div>`;
 
           return `
             <div class="patient-item ${urgenteClass}">
-              <div>
+              <div class="patient-info">
                 <div class="patient-name">${escapeHtml(p.nombre)}</div>
                 <div class="meta">
                   <span class="tag ${tagClass(p.tipo)}">${escapeHtml(p.tipo || "Particular")}</span>
@@ -626,7 +828,7 @@
                   <span>• ${formatTime(p.creadoEn)}</span>
                 </div>
               </div>
-              ${actionBtn}
+              ${actionsHtml}
             </div>
           `;
         })
@@ -637,12 +839,20 @@
           btn.addEventListener("click", async () => {
             btn.disabled = true;
             try {
-              await marcarAtendido(btn.dataset.id, btn.dataset.name);
+              await eliminarPaciente(btn.dataset.id, btn.dataset.name, `Atendido: ${btn.dataset.name}`);
             } catch (err) {
               btn.disabled = false;
               showToast("No se pudo marcar como atendido.");
             }
           });
+        });
+      } else {
+        listEl.querySelectorAll(".btn-edit").forEach((btn) => {
+          btn.addEventListener("click", () => openEditModal(btn.dataset.id));
+        });
+
+        listEl.querySelectorAll(".btn-danger").forEach((btn) => {
+          btn.addEventListener("click", () => openDeleteModal(btn.dataset.id, btn.dataset.name, btn));
         });
       }
     }
